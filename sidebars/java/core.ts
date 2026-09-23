@@ -65,6 +65,14 @@ const sidebars: SidebarsConfig = {
                 },
             ],
         },
+        {
+            type: 'category',
+            label: '线上问题',
+            collapsed: true, // 默认折叠
+            items: [
+                '线上问题/SLF4J 绑定竞态导致内存泄漏',
+            ],
+        },
     ],
 };
 
