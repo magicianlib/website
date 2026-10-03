@@ -191,121 +191,214 @@ $ curl -s http://localhost:8083/connectors/pg-connector/status
 
 :::
 
-### 配置项详解
+配置项详解：
 
+### name
 
-<table class="config-table">
-    <colgroup>
-        <col style={{width: '25%' }} />
-        <col style={{width: '25%' }} />
-        <col style={{width: '50%' }} />
-    </colgroup>
-    <thead>
-        <tr>
-            <th>配置项</th>
-            <th>本例取值</th>
-            <th>作用与选值理由</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td><code>name</code></td>
-            <td><code>pg-connector.order_db</code></td>
-            <td>连接器名称，集群内唯一（重名注册返回 409）。出现在 REST 路径与内部配置 topic
-                的键里，建议只用字母、数字、<code>-</code>、<code>_</code>、<code>.</code>。不在 <code>config</code> 内、无法用 PUT
-                改名，改名需删后重建，一次定好</td>
-        </tr>
-        <tr>
-            <td><code>connector.class</code></td>
-            <td><code>io.debezium.connector.postgresql.PostgresConnector</code></td>
-            <td>连接器实现类，PG 固定用这个。可用 <code>GET /connector-plugins</code> 查 Connect 已安装的全部类</td>
-        </tr>
-        <tr>
-            <td><code>topic.prefix</code></td>
-            <td><code>pgcdc.order_db</code></td>
-            <td>数据 topic 前缀，最终 topic 名为 <code>\<topic.prefix\>.\<schema\>.\<表\></code>。集群内所有连接器的前缀必须唯一，否则不同库的数据会混进同一批 topic。<br/>旧名
-                <code>database.server.name</code> 已废弃。不可热更，改了等于换一套 topic，只能删了重建</td>
-        </tr>
-        <tr>
-            <td><code>database.hostname</code></td>
-            <td><code>localhost:5432</code></td>
-            <td>数据库地址。必须是 Connect <strong>容器内</strong>能解析的地址：源库与 Connect 同一网络用容器名（本例）；跨 Compose/网络用
-                <code>host.docker.internal</code>（Mac/Win）或共享网络，详见 <a href="#端口与网络">端口与网络</a></td>
-        </tr>
-        <tr>
-            <td><code>database.port</code></td>
-            <td><code>5432</code></td>
-            <td>数据库端口，默认 5432</td>
-        </tr>
-        <tr>
-            <td><code>database.user</code> / <code>database.password</code></td>
-            <td><code>debezium</code> / <code>debezium@123</code></td>
-            <td>第二步创建的 CDC 账号</td>
-        </tr>
-        <tr>
-            <td><code>database.dbname</code></td>
-            <td><code>order_db</code></td>
-            <td>要捕获的数据库名。一个连接器只能捕一个库，多库需注册多个连接器</td>
-        </tr>
-        <tr>
-            <td><code>plugin.name</code></td>
-            <td><code>pgoutput</code></td>
-            <td>逻辑解码插件。可选 <code>pgoutput</code>（PG10+ 内置，2.x 默认，推荐）、<code>decoderbufs</code>（需自行编译装进
-                PG，老版本用）、<code>wal2json</code>（第三方，输出
-                JSON）、<code>wal2json-rds</code>/<code>wal2json-streaming</code>（AWS RDS 场景）。没有特殊理由用默认
-                <code>pgoutput</code> 即可</td>
-        </tr>
-        <tr>
-            <td><code>slot.name</code></td>
-            <td><code>debezium_pg_order_db</code></td>
-            <td>逻辑复制槽名，连接器自动创建并独占。必须全小写、符合 PG 槽命名规则、集群内唯一。<br />默认名是
-                <code>debezium.database.name</code>，建议显式命名。不可热更；改名前要先用旧名删掉旧槽，否则旧槽残留继续卡 WAL。<br />可以使用 **`SELECT * FROM
-                pg_replication_slots;`** 查看数据库复制槽信息</td>
-        </tr>
-        <tr>
-            <td><code>publication.name</code></td>
-            <td><code>publication.order_db</code></td>
-            <td>pgoutput 模式下的 publication 名，Debezium 启动时按此值查找，不存在才自动创建（默认
-                <code>dbz_publication</code>）。配了最小权限账号时，需超管预建<strong>同名</strong> publication（见第二步的坑）</td>
-        </tr>
-        <tr>
-            <td><code>table.include.list</code></td>
-            <td><code>public.customers</code></td>
-            <td>允许捕获的 schema.表，逗号分隔的正则，如 <code>public.customers,public.orders</code> 或
-                <code>public.*</code>。不在名单里的表不产生任何消息和 topic。可热更（本文验证环节会靠它加新表）</td>
-        </tr>
-        <tr>
-            <td><code>schema.include.list</code></td>
-            <td>（未配）</td>
-            <td>允许捕获的 schema 白名单。配了 <code>table.include.list</code> 时通常不必再配；不配两个 include.list 时默认捕所有库内 schema（含系统
-                schema），一般至少配一个收窄范围</td>
-        </tr>
-        <tr>
-            <td><code>decimal.handling.mode</code></td>
-            <td><code>string</code></td>
-            <td>DECIMAL/NUMERIC
-                字段编码：<code>precise</code>（默认，<code>\{"scale":1,"value":"ALk="\}</code>，无精度损失但难读）、<code>double</code>（直接是数字，直观但有浮点精度风险）、<code>string</code>（字符串
-                <code>"18.50"</code>，可读且无精度损失，金额类推荐）。本例选 <code>string</code>，验证消息里 <code>amount</code> 的效果一目了然</td>
-        </tr>
-        <tr>
-            <td><code>topic.creation.default.replication.factor</code></td>
-            <td><code>1</code></td>
-            <td>自动创建数据 topic 的副本数。可选 <code>1</code>、<code>-1</code>（用 broker 默认）。单节点集群必须填 <code>1</code>，填
-                <code>-1</code> 时 broker 默认副本数为 3 会建不出来</td>
-        </tr>
-        <tr>
-            <td><code>topic.creation.default.partitions</code></td>
-            <td><code>1</code></td>
-            <td>自动创建数据 topic 的分区数。可选 <code>1</code>、<code>-1</code>（用 broker 默认 <code>num.partitions</code>）。单节点验证环境填
-                <code>1</code> 足够；生产按吞吐规划，分区数影响并行度但同 key 仍保序</td>
-        </tr>
-    </tbody>
-</table>
+连接器名称，集群内唯一（重名注册会返回 409 错误码）。命名规范可选字符包括字母、数字、中划线（`-`）、下划线（`_`）以及英文句号（`.`）。
 
-后两个 `topic.creation.*` 是本环境（broker 关闭了自动建 topic）让 Debezium 自建数据 topic 的关键，原理见 [数据 topic 不会自动创建](#数据-topic-不会自动创建)。
+连接器名称一旦注册以后无法修改，只能给连接器删除后重建，所以要一次定好。
+
+|本例示例值|
+|:-------|
+|`pg-connector.order_db`|
+
+### config.connector.class
+
+连接器实现类，PG 固定为：`io.debezium.connector.postgresql.PostgresConnector`。
+
+可使用 `GET /connector-plugins` 查 Debizum Connect 内置的全部实类。输出示例：
+
+```json
+[
+  {
+    "class": "io.debezium.connector.jdbc.JdbcSinkConnector",
+    "type": "sink",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.db2.Db2Connector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.db2as400.As400RpcConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.informix.InformixConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.mariadb.MariaDbConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.mongodb.MongoDbConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.mysql.MySqlConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.oracle.OracleConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.postgresql.PostgresConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.spanner.SpannerConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.sqlserver.SqlServerConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "io.debezium.connector.vitess.VitessConnector",
+    "type": "source",
+    "version": "2.7.3.Final"
+  },
+  {
+    "class": "org.apache.kafka.connect.mirror.MirrorCheckpointConnector",
+    "type": "source",
+    "version": "3.7.0"
+  },
+  {
+    "class": "org.apache.kafka.connect.mirror.MirrorHeartbeatConnector",
+    "type": "source",
+    "version": "3.7.0"
+  },
+  {
+    "class": "org.apache.kafka.connect.mirror.MirrorSourceConnector",
+    "type": "source",
+    "version": "3.7.0"
+  }
+]
+```
+
+### config.topic.prefix
+
+数据 topic 前缀，最终 topic 名为 `${topic.prefix}.${schema}.${table_name}`。
+
+集群内所有连接器的前缀必须唯一，否则不同库的数据会混进同一批 topic。
+
+本例取值为 `pgcdc.order_db`，最终 topic 效果为 `pgcdc.order_db.public.orders`。
+
+### config.database.*
+
+数据库连接信息
+
+|配置|说明|
+|:---|:---|
+|`database.hostname`|数据库连接地址，示例：`localhost:5432`|
+|`database.port`|数据库端口，默认 5432|
+|`database.user`|数据库连接用户名（第二步创建的 CDC 账号/密码）|
+|`database.password`|数据库连接密码（第二步创建的 CDC 账号/密码）|
+|`database.dbname`|要捕获的数据库名。一个连接器只能捕一个库，多库需注册多个连接器|
+
+<details open>
+<summary>**关于数据库地址需要特别说明**</summary>
+
+如果是纯物理机，通常不会存在网络不可达问题。但如果数据库和 kafka 都在同一 docker 内部署，极大会出现网络我无法正常解析问问题。
+
+尤其是跨 Compose 时，直接使用 `localhost` 可能我无法访问，需要使用 docker 内置的虚拟我网卡地址 `host.docker.internal`（Mac/Win）或共享网络才能访问，详见[端口与网络](#端口与网络)
+</details>
+
+### config.plugin.name
+
+逻辑解码插件，Debizum 2.x 开始默认使用 PG 内置的 `pgoutput`。
+
+当然还有其他可选解码插件，如decoderbufs（需自行编译装进 PG，老版本用）、wal2json（第三方，输出 JSON）、wal2json-rds/wal2json-streaming（AWS RDS 场景）。<u>如果没有特殊理由建议使用默认 `pgoutput` 解码插件</u>。
+
+### config.slot.name
+
+逻辑复制槽名，默认名为 `debezium.${database.name}`，建议显式命名（示例：`debezium_pg_order_db`）。
+
+一个 `slot.name` 只能被一个连接器独占使用，不能混用。也不需要提前创建，Debizum Connector 配置好之后会自动创建。
+
+注意，`slot.name` 要集群内唯一，也不可热更。如果 `slot.name` 不合适或要改名，执行删除后重建。另外，如果 `slot.name` 不再使用要记得删除，否则旧槽残留继续卡 WAL。
+
+**查看已创建槽信息：**
+
+```sql
+> SELECT * FROM pg_replication_slots;
++---------------------------+--------+---------+------+---------------+---------+------+----------+----+------------+-----------+-------------------+----------+-------------+---------+---------------------------------+-----------+-------------------+--------+------+
+|slot_name                  |plugin  |slot_type|datoid|database       |temporary|active|active_pid|xmin|catalog_xmin|restart_lsn|confirmed_flush_lsn|wal_status|safe_wal_size|two_phase|inactive_since                   |conflicting|invalidation_reason|failover|synced|
++---------------------------+--------+---------+------+---------------+---------+------+----------+----+------------+-----------+-------------------+----------+-------------+---------+---------------------------------+-----------+-------------------+--------+------+
+|debezium_pg_id_generator_db|pgoutput|logical  |16577 |id_generator_db|false    |false |null      |null|57968       |0/5AF4990  |0/5AF4990          |reserved  |null         |false    |2026-10-03 11:33:23.930938 +08:00|false      |null               |false   |false |
++---------------------------+--------+---------+------+---------------+---------+------+----------+----+------------+-----------+-------------------+----------+-------------+---------+---------------------------------+-----------+-------------------+--------+------+
+```
+
+**删除指定槽：**
+
+```sql
+SELECT pg_drop_replication_slot(slot_name);
+```
+
+### config.publication.name
+
+pgoutput 模式下的 publication 名，Debezium 启动时按此值查找。
+
+默认会自动创建，但**如果采用最小权限账号，需提前使用超管预建同名 publication（见第二步的坑）**，所以在配置 Connector 之前建议先手工创建好 publication 名。
+
+`publication.name` 可以被多个不同的 Debezium Connector 同时（共享）使用，理论上一个库只需创建一个 publication 名，但是如果要做业务区分还是创建多个为好。
+
+### config.table.include.list
+
+要捕获的 `schema.表`。
+
+- 如果要捕捉 schema 下的全部表，可以直接 `schame_name.*`（示例：`public.*`）。
+- 如果要捕捉多个指定表使用 `,` 分隔即可，如：`public.customers,public.orders`。
+
+不在名单里的表不产生任何消息和 topic，但是可热更（本文验证环节会靠它加新表）。
+
+### config.schema.include.list
+
+要捕获的 schema 白名单，配了 `table.include.list` 时通常不必再配，一般至少配一个收窄范围。
+
+### config.decimal.handling.mode
+
+DECIMAL/NUMERIC 字段编码模式。
+
+- `precise`：默认，无精度损失但难读。数据示例：`{"scale":1,"value":"ALk="}`
+- `double`：直接是数字，直观但有浮点精度风险。数据示例：`18.5`
+- `string`：推荐，字符串输出，可读且无精度损失，金额类推荐。数据示例：`"18.50"`
+
+### config.topic.creation.default.replication.factor
+
+自动创建数据 topic 的副本数。broker 默认值 -1，即 3 个副本。
+
+注意：单节点集群必须填 1，填 -1 时 broker 默认副本数为 3 会建不出来。
+
+### config.topic.creation.default.partitions
+
+自动创建数据 topic 的分区数。-1 表示用 broker 默认 `num.partitions`。
+
+单节点验证环境填 1 足够；生产按吞吐规划，分区数影响并行度但同 key 仍保序。
+
+:::tip
+
+`config.topic.creation.*` 是本环境（broker 关闭了自动建 topic）让 Debezium 自建数据 topic 的关键，原理见 [数据 topic 不会自动创建](#数据-topic-不会自动创建)。
+
+:::
 
 :::warning[部分配置不可热更]
-`topic.prefix`、`slot.name` 等属性改了会导致位移语义错乱，不能通过 PUT 在线修改，需要先 DELETE 连接器、清理复制槽后再用新值重新注册。可热更的通常是与捕获范围、编码相关的项，如 `table.include.list`、`decimal.handling.mode`、`topic.creation.*`。
+`topic.prefix`、`slot.name` 等属性改了会导致位移语义错乱，不能通过 PUT 在线修改，需要先 DELETE 连接器、清理复制槽后再用新值重新注册。
+
+可热更的通常是与捕获范围、编码相关的项，如 `table.include.list`、`decimal.handling.mode`、`topic.creation.*`。
 :::
 
 ## 第四步：数据验证
