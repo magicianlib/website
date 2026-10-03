@@ -71,46 +71,46 @@ SELECT pg_drop_replication_slot(slot_name);
 在目标数据库里执行（`psql` 必须先进入库 `\c order_db` 或 `psql -d order_db`，权限类语句不能用 `库名.schema` 形式跨库执行）：
 
 ```sql
-BEGIN;
+begin;
 
--- 单独创建一个用于 CDC 的登录账号
--- 账号必须具备逻辑复制权限(REPLICATION)
--- CREATE ROLE 账号 WITH REPLICATION LOGIN PASSWORD '密码';
+-- 单独创建一个用于 cdc 的登录账号
+-- 账号必须具备逻辑复制权限(replication)
+-- create role 账号 with replication login password '密码';
 --
 -- 演示账号/密码: debezium/debezium@123
-CREATE ROLE debezium WITH REPLICATION LOGIN PASSWORD 'debezium@123';
+create role debezium with replication login password 'debezium@123';
 
 -- 允许连接到目标数据库(以 order_db 为例)
-GRANT CONNECT ON DATABASE order_db TO debezium;
+grant connect on database order_db to debezium;
 
--- 后续SQL需要进入到目标库后执行
+-- 后续sql需要进入到目标库后执行
 
 -- 授予 schema 使用权限与现有表读取权限（public 仅为示例，替换为实际 schema）
-GRANT USAGE ON SCHEMA public TO debezium;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO debezium;
+grant usage on schema public to debezium;
+grant select on all tables in schema public to debezium;
 
 -- （可选）后续新建表自动获得读取权限
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO debezium;
+alter default privileges in schema public grant select on tables to debezium;
 
-COMMIT;
+commit;
 ```
 
 逐条说明：
 
-- `CREATE ROLE .. WITH REPLICATION`：允许创建复制槽、建立逻辑复制连接，这是 CDC 的核心权限，没有它连接器起不来。
-- `GRANT CONNECT ON DATABASE`：账号能连上这个库。
-- `GRANT USAGE ON SCHEMA`：能访问 schema 里的对象。没有它，即使表有 SELECT 权限也读不了。
-- `GRANT SELECT ON ALL TABLES`：快照阶段要全表读取存量数据。
-- `ALTER DEFAULT PRIVILEGES`：让以后新建的表自动继承 SELECT 权限，省得每建一张表就补一次授权。注意它只对**执行这条语句之后该角色新建的表**生效，已存在的表仍需上一条 `GRANT SELECT` 覆盖。
+- `create role .. with replication`：允许创建复制槽、建立逻辑复制连接，这是 cdc 的核心权限，没有它连接器起不来。
+- `grant connect on database`：账号能连上这个库。
+- `grant usage on schema`：能访问 schema 里的对象。没有它，即使表有 select 权限也读不了。
+- `grant select on all tables`：快照阶段要全表读取存量数据。
+- `alter default privileges`：让以后新建的表自动继承 select 权限，省得每建一张表就补一次授权。注意它只对**执行这条语句之后该角色新建的表**生效，已存在的表仍需上一条 `grant select` 覆盖。
 
 :::danger[PG15+ 还差一步]
-PostgreSQL 15 起，对数据库执行 `CREATE PUBLICATION ... FOR ALL TABLES` 需要超管权限，最小权限账号没有。而 Debezium 首次启动时会尝试自动创建 publication，于是任务直接 FAILED，日志报 `permission denied for database order_db`。
+PostgreSQL 15 起，对数据库执行 `create publication ... for all tables` 需要超管权限，最小权限账号没有。而 Debezium 首次启动时会尝试自动创建 publication，于是任务直接 FAILED，日志报 `permission denied for database order_db`。
 
 解决办法是用超管**预建**同名 publication（连接器看到已存在就不再创建，只会校验和复用）：
 
 ```sql
 -- 用超管账号（本环境为 admin）在目标库执行
-CREATE PUBLICATION "publication.order_db" FOR ALL TABLES;
+create publication order_db_cdc for all tables;
 
 -- 之后可以查看所有 publication
 SELECT * FROM pg_publication;
@@ -118,12 +118,12 @@ SELECT * FROM pg_publication;
 +-----+----------------------+--------+------------+---------+---------+---------+-----------+----------+
 |oid  |pubname               |pubowner|puballtables|pubinsert|pubupdate|pubdelete|pubtruncate|pubviaroot|
 +-----+----------------------+--------+------------+---------+---------+---------+-----------+----------+
-|24772|publication.order_db  |10      |true        |true     |true     |true     |true       |false     |
+|24772|order_db_cdc          |10      |true        |true     |true     |true     |true       |false     |
 +-----+----------------------+--------+------------+---------+---------+---------+-----------+----------+
 
 ```
 
-`publication.order_db` 是自定义名字（<u>**库内唯一即可**</u>），但**必须与第三步连接器配置里的 `publication.name` 完全一致**：Debezium 启动时按 `publication.name` 的值去数据库找 publication，找到就复用，找不到才尝试创建。名字对不上时预建等于白建，连接器还是会因权限不足而失败。
+`order_db_cdc` 是自定义名字（<u>**库内唯一即可**</u>），但**必须与第三步连接器配置里的 `publication.name` 完全一致**：Debezium 启动时按 `publication.name` 的值去数据库找 publication，找到就复用，找不到才尝试创建。名字对不上时预建等于白建，连接器还是会因权限不足而失败。
 
 **这是 PG15+ 最小权限方案下必踩的坑，本文注册连接器前会先执行它。**
 :::
@@ -144,8 +144,8 @@ SELECT * FROM pg_publication;
     "database.password": "debezium@123",
     "database.dbname": "order_db",
     "plugin.name": "pgoutput",
-    "slot.name": "debezium_pg_order_db",
-    "publication.name": "publication.order_db",
+    "slot.name": "order_db_cdc",
+    "publication.name": "order_db_cdc",
     "table.include.list": "public.customers",
     "decimal.handling.mode": "string",
     "topic.creation.default.replication.factor": "1",
@@ -162,7 +162,14 @@ $ curl -i -X POST http://localhost:8083/connectors \
   -d @register-pg.json
 
 HTTP/1.1 201 Created
-{"name":"pg-connector.order_db","config":{...},"tasks":[],"type":"source"}
+{
+    name: "pg-connector.order_db",
+    config: {
+        // ...
+    },
+    tasks: [],
+    type: "source",
+}
 ```
 
 返回 `201` 只是连接器登记成功，任务还没跑起来，紧接着必须查状态：
@@ -170,8 +177,12 @@ HTTP/1.1 201 Created
 ```bash
 $ curl -s http://localhost:8083/connectors/pg-connector/status
 
-{"name":"pg-connector.order_db","connector":{"state":"RUNNING","worker_id":"172.20.0.3:8083"},
- "tasks":[{"id":0,"state":"RUNNING","worker_id":"172.20.0.3:8083"}],"type":"source"}
+{
+    name: "pg-connector.order_db",
+    connector: { state: "RUNNING", worker_id: "172.20.0.3:8083" },
+    tasks: [{ id: 0, state: "RUNNING", worker_id: "172.20.0.3:8083" }],
+    type: "source",
+}
 ```
 
 `connector.state` 和 `tasks[].state` 都是 `RUNNING` 才算注册成功。若 `tasks[].state` 是 `FAILED`，`tasks[].trace` 里就是报错堆栈，对照 [踩坑总结](#踩坑总结与最佳实践) 排查。
@@ -191,7 +202,7 @@ $ curl -s http://localhost:8083/connectors/pg-connector/status
 
 :::
 
-配置项详解：
+## 配置项详解
 
 ### name
 
@@ -199,15 +210,28 @@ $ curl -s http://localhost:8083/connectors/pg-connector/status
 
 连接器名称一旦注册以后无法修改，只能给连接器删除后重建，所以要一次定好。
 
-|本例示例值|
-|:-------|
-|`pg-connector.order_db`|
+**命名建议**：连接器名是给人看的（REST 管理与日志排查都靠它），推荐结构 `{数据库类型}-{用途}.{库名}`，看名字就能回答"什么源、干什么用、连哪个库"：
+
+| 场景 | 示例 |
+| --- | --- |
+| 整库数据同步 | `pg-connector.order_db` |
+| 发件箱事件路由 | `pg-outbox-connector.order_db.public` |
+
+连接器落地一共要起三个名字（连接器名、复制槽名、publication 名），作用域与推荐结构一次说清，细节见各配置项：
+
+| 名字 | 作用域 | 推荐结构 | 本文示例 |
+| --- | --- | --- | --- |
+| 连接器名（`name`） | Connect 集群内唯一 | `{类型}-{用途}.{库名}` | `pg-connector.order_db` |
+| 复制槽（`slot.name`） | PG 实例内唯一，跨库也不能重名 | `{库名}_{用途}` | `order_db_cdc` |
+| publication（`publication.name`） | 库内唯一，可被多个连接器共享 | `{库名}_{用途}` | `order_db_cdc` |
+
+槽名与 publication 名取相同值并不冲突（两者是不同对象），同名配对反而便于运维时对上同一条链路。
 
 ### config.connector.class
 
 连接器实现类，PG 固定为：`io.debezium.connector.postgresql.PostgresConnector`。
 
-可使用 `GET /connector-plugins` 查 Debizum Connect 内置的全部实类。输出示例：
+可使用 `GET /connector-plugins` 查 Debezium Connect 内置的全部实类。输出示例：
 
 ```json
 [
@@ -319,17 +343,20 @@ $ curl -s http://localhost:8083/connectors/pg-connector/status
 
 ### config.plugin.name
 
-逻辑解码插件，Debizum 2.x 开始默认使用 PG 内置的 `pgoutput`。
+逻辑解码插件，Debezium 2.x 开始默认使用 PG 内置的 `pgoutput`。
 
 当然还有其他可选解码插件，如decoderbufs（需自行编译装进 PG，老版本用）、wal2json（第三方，输出 JSON）、wal2json-rds/wal2json-streaming（AWS RDS 场景）。<u>如果没有特殊理由建议使用默认 `pgoutput` 解码插件</u>。
 
 ### config.slot.name
 
-逻辑复制槽名，默认名为 `debezium.${database.name}`，建议显式命名（示例：`debezium_pg_order_db`）。
+逻辑复制槽名。不显式配置时默认按 `debezium.{topic.prefix}` 生成，建议显式命名（示例：`order_db_cdc`）。
 
-一个 `slot.name` 只能被一个连接器独占使用，不能混用。也不需要提前创建，Debizum Connector 配置好之后会自动创建。
+**命名规范：**
 
-注意，`slot.name` 要集群内唯一，也不可热更。如果 `slot.name` 不合适或要改名，执行删除后重建。另外，如果 `slot.name` 不再使用要记得删除，否则旧槽残留继续卡 WAL。
+- 作用域是**整个 PG 实例**：`pg_replication_slots` 是实例级视图，不同库的槽也不能重名，规划时要把实例内所有连接器一起考虑。
+- 推荐结构 `{库名}_{用途}`：槽名是给数据库运维看的，排查 WAL 积压、清理废弃槽时，看名字就能对上“哪个库、哪条链路”，删起来不犹豫。
+- 一个 `slot.name` 只能被一个连接器独占使用，不能混用。也不需要提前创建，Debezium 连接器首次启动时会自动创建。
+- 槽名不可热更，要改名只能删除连接器后重建。不再使用的槽记得及时删除，否则旧槽残留会一直卡住 WAL 清理（见第一步的警告）。
 
 **查看已创建槽信息：**
 
@@ -350,11 +377,15 @@ SELECT pg_drop_replication_slot(slot_name);
 
 ### config.publication.name
 
-pgoutput 模式下的 publication 名，Debezium 启动时按此值查找。
+pgoutput 模式下的 publication 名，Debezium 启动时按此值查找，找到即复用。
+
+**命名规范：**
+
+- 作用域是**单个数据库**（库内唯一），与复制槽的实例级作用域不同。
+- 推荐结构 `{库名}_{用途}`（示例：`order_db_cdc`），与槽同名配对即可，两者是不同对象互不冲突。
+- 一个 publication **可以被多个连接器共享**：多个连接器捕获同一个库时共用一个即可，不必一连接器一个；要按业务隔离捕获范围时才拆开（比如订单库给 outbox 链路单独建 `order_db_outbox`）。
 
 默认会自动创建，但**如果采用最小权限账号，需提前使用超管预建同名 publication（见第二步的坑）**，所以在配置 Connector 之前建议先手工创建好 publication 名。
-
-`publication.name` 可以被多个不同的 Debezium Connector 同时（共享）使用，理论上一个库只需创建一个 publication 名，但是如果要做业务区分还是创建多个为好。
 
 ### config.table.include.list
 
@@ -770,8 +801,8 @@ Debezium 默认用表主键做消息 key，Kafka 按 key 哈希分区，同一�
     "database.password": "密码",
     "database.dbname": "库名",
     "plugin.name": "pgoutput",
-    "slot.name": "{环境}_{类型}_{用途}_{唯一标识}",
-    "publication.name": "publication.库名",
+    "slot.name": "库名_用途",
+    "publication.name": "库名_用途",
     "table.include.list": "按需配置表白名单(如 public.table1,public.table2), 也可以直接 public.*",
     "decimal.handling.mode": "string",
     "topic.creation.default.replication.factor": "1",
