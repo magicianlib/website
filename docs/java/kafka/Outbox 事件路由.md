@@ -113,30 +113,40 @@ Debezium 启动时按 `publication.name` 的值查找，找到就复用，找不
   "name": "pg-outbox-connector.order_db.public",
   "config": {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+
     "tasks.max": "1",
+
     "database.hostname": "host.docker.internal",
     "database.port": "5432",
     "database.user": "debezium",
     "database.password": "debezium@123",
     "database.dbname": "order_db",
+
     "plugin.name": "pgoutput",
-    "topic.prefix": "order_db",
+
     "publication.name": "order_db_outbox",
     "publication.autocreate.mode": "disabled",
+
     "slot.name": "public_outbox",
+
     "table.include.list": "public.outbox",
-    "decimal.handling.mode": "string",
+
+    "topic.prefix": "order_db",
     "topic.creation.default.replication.factor": "1",
     "topic.creation.default.partitions": "1",
+
     "transforms": "outbox",
     "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+
     "transforms.outbox.table.field.event.id": "message_id",
     "transforms.outbox.table.field.event.key": "aggregate_id",
     "transforms.outbox.table.field.event.payload": "payload",
-    "transforms.outbox.route.by.field": "aggregate_type",
-    "transforms.outbox.route.topic.replacement": "${routedByValue}",
+
     "transforms.outbox.table.fields.additional.placement": "event_type:header:eventType",
-    "transforms.outbox.table.expand.json.payload": true
+    "transforms.outbox.table.expand.json.payload": true,
+
+    "transforms.outbox.route.by.field": "aggregate_type",
+    "transforms.outbox.route.topic.replacement": "${routedByValue}"
   }
 }
 ```
@@ -154,8 +164,21 @@ HTTP/1.1 201 Created
 ```bash
 $ curl -s http://localhost:8083/connectors/pg-outbox-connector.order_db.public/status
 
-{"name":"pg-outbox-connector.order_db.public","connector":{"state":"RUNNING","worker_id":"172.20.0.3:8083"},
- "tasks":[{"id":0,"state":"RUNNING","worker_id":"172.20.0.3:8083"}],"type":"source"}
+{
+  "name": "pg-outbox-connector.order_db.public",
+  "connector": {
+    "state": "RUNNING",
+    "worker_id": "172.20.0.3:8083"
+  },
+  "tasks": [
+    {
+      "id": 0,
+      "state": "RUNNING",
+      "worker_id": "172.20.0.3:8083"
+    }
+  ],
+  "type": "source"
+}
 ```
 
 `connector.state` 和 `tasks[].state` 都是 `RUNNING` 才算成功，FAILED 时 `tasks[].trace` 里是报错堆栈，对照文末 [踩坑总结](#踩坑总结与最佳实践)。
@@ -164,7 +187,9 @@ $ curl -s http://localhost:8083/connectors/pg-outbox-connector.order_db.public/s
 
 ### config.topic.prefix
 
-outbox 模式下数据 topic 的命名不再走 `${topic.prefix}.${schema}.${表名}` 规则，而是完全由路由规则（后述 `route.topic.replacement`）决定。`topic.prefix` 仍然必填，作为连接器的逻辑命名空间使用（位移与元数据隔离），集群内保持唯一即可。
+outbox 模式下数据 topic 的命名不再走 `${topic.prefix}.${schema}.${表名}` 规则，而是完全由路由规则（后述 `route.topic.replacement`）决定。
+
+但是 `topic.prefix` 仍必填，作为连接器的逻辑命名空间使用（位移与元数据隔离），集群内保持唯一即可。
 
 ### config.transforms
 
@@ -172,11 +197,13 @@ outbox 模式下数据 topic 的命名不再走 `${topic.prefix}.${schema}.${表
 
 ### config.transforms.outbox.type
 
-变换器实现类，固定为 `io.debezium.transforms.outbox.EventRouter`，Debezium 镜像自带，无需额外安装。
+变换器实现类，固定为 `io.debezium.transforms.outbox.EventRouter`，Debezium 自带，无需额外安装。
 
 ### config.transforms.outbox.table.field.event.id
 
-事件唯一标识列，值会放进消息 header 的 `id`。**默认值是 `id`**，本表主键列叫 `message_id`，必须显式指定；列名对不上时，任务会在第一条消息处 FAILED，报错文本相当直白：
+事件唯一标识列（即事件ID，消费端可根据该ID判断是否重复消费），值会放进消息 header 的 `id`。
+
+默认列名是 `id`，如果不一致时需要明确显示指定（如该示例表主键字段为 `message_id`）。列名对不上时，任务会在第一条消息处 FAILED，报错文本相当直白：
 
 ```
 Caused by: org.apache.kafka.connect.errors.DataException: id is not a valid field name
@@ -184,19 +211,25 @@ Caused by: org.apache.kafka.connect.errors.DataException: id is not a valid fiel
 
 ### config.transforms.outbox.table.field.event.key
 
-聚合标识列，值作为消息 key。Kafka 按 key 哈希分区，**同一聚合（同一订单、同一支付单）的全部事件落同一分区、保持先后顺序**，这是下游正确处理事件序列的前提。默认列名为 `aggregateid`（无下划线），自定义列名同样要显式指定。
+聚合标识列，值作为消息 key（即消息路由 Key）。
+
+Kafka 按 key 哈希分区，**同一聚合（同一订单、同一支付单）的全部事件落同一分区、保持先后顺序**，这是下游正确处理事件序列的前提。
+
+默认列名为 `aggregateid`（无下划线），自定义列名同样要显式指定。
 
 ### config.transforms.outbox.table.field.event.payload
 
-事件内容列，值作为消息 value。默认列名 `payload`，与表一致时可省略，显式写出更清晰。
+事件内容列，值作为消息 value。默认列名 `payload`，与表一致时可省略，但是仍建议显示指定。
 
 ### config.transforms.outbox.route.by.field
 
-路由依据列，按聚合类型决定消息发往哪个 topic。默认列名为 `aggregatetype`（无下划线）。
+路由依据列，按聚合类型决定消息发往哪个 topic。默认列名为 `aggregatetype`（无下划线），该示例显示指定字段为 `aggregate_type`。
 
 ### config.transforms.outbox.route.topic.replacement
 
-路由到的 topic 名模板，`${routedByValue}` 会被路由列的值替换。本例直接用聚合类型的值当 topic 名（`orders`、`payments` 等），消费端按聚合订阅；默认模板是 `outbox.event.${routedByValue}`，想要统一前缀时用默认值即可。
+消息 topic 名模板，`${routedByValue}` 会被路由列（`config.transforms.outbox.route.by.field`）的值替换。本例直接用聚合类型的值当 topic 名（`orders`、`payments` 等），消费端按聚合订阅。
+
+默认模板是 `outbox.event.${routedByValue}`，想要统一前缀时用默认值即可。
 
 ### config.transforms.outbox.table.fields.additional.placement
 
@@ -210,22 +243,39 @@ Caused by: org.apache.kafka.connect.errors.DataException: id is not a valid fiel
 
 同一行事件数据在两种位置下的实际消息效果（三段分别是 header、key、value，之间用制表符分隔）：
 
-`header` 版（本例配置，事件类型进 header）：
+**`header` 版（本例配置，事件类型进 header）：**
 
 ```
-id:01a1008a-546f-7a64-9047-b55a1328ef06,eventType:paid	9191642889	{"orderId":9191642889,"payableAmount":199.0}
+# 消息头信息
+id:01a1008a-546f-7a64-9047-b55a1328ef06,eventType:paid	9191642889
+
+# 消息报文信息
+{
+  "orderId": 9191642889,
+  "payableAmount": 199.0
+}
 ```
 
-`envelope` 版（事件类型并入 value）：
+**`envelope` 版（事件类型并入 value）：**
 
 ```
-id:01a100a3-166b-7749-beed-654d87a4e01e	9191642889	{"payload":{"orderId":9191642889,"payableAmount":199.0},"eventType":"paid"}
+# 消息头信息
+id:01a100a3-166b-7749-beed-654d87a4e01e	9191642889
+
+# 消息报文信息
+{
+  "payload": {
+    "orderId": 9191642889,
+    "payableAmount": 199.0
+  },
+  "eventType": "paid"
+}
 ```
 
-对比要点：
-
-- **header 版**：事件类型在 header 里，value 是纯事件内容。消费端不反序列化 value 就能按事件类型分发（路由、过滤、打日志），消息主体保持干净，首选。
-- **envelope 版**：header 里只剩事件唯一标识（`id` 总是进 header，不受此配置影响），value 的结构变了：事件内容被收进 `payload` 字段，事件类型与它平级。适合消费端框架不方便读 header 的场景，代价是取数据多一层字段。
+|位置|对比|
+|:----|:----|
+|header|事件类型在 header 里，value 是纯事件内容。消费端不反序列化 value 就能按事件类型分发（路由、过滤、打日志），消息主体保持干净，首选。|
+|envelope|header 里只剩事件唯一标识（`id` 总是进 header，不受此配置影响），value 的结构变了：事件内容被收进 `payload` 字段，事件类型与它平级。适合消费端框架不方便读 header 的场景，代价是取数据多一层字段。|
 
 ### config.transforms.outbox.table.expand.json.payload
 
@@ -245,15 +295,15 @@ id:01a100a3-166b-7749-beed-654d87a4e01e	9191642889	{"payload":{"orderId":9191642
 另一组配置 `transforms.outbox.format.value` 配 `JsonData` 也能“解析 JSON”，但那是给事件内容列本身是**字符串类型**（varchar 存 JSON 文本）的场景用的。列是 jsonb 时应当用 `expand.json.payload`，两者混用会出现转换报错或展开不生效。
 :::
 
-### 事件时间戳：为什么本文不配
+### transforms.outbox.table.field.event.timestamp
 
-`transforms.outbox.table.field.event.timestamp` 可以指定事件时间列，但**要求该列是 BIGINT 毫秒时间戳**，timestamptz/timestamp 这类数据库时间类型不行，配了会在第一条消息处 FAILED：
+可以指定事件时间列，但**要求该列是 BIGINT 毫秒时间戳**，timestamptz/timestamp 这类数据库时间类型不行，配了会在第一条消息处 FAILED：
 
 ```
 Caused by: org.apache.kafka.connect.errors.DataException: Field 'created_at' is not of type INT64
 ```
 
-不配置时 EventRouter 用消息处理时间，大多数场景够用；确需业务时间的话，要么加一列毫秒值，要么把业务时间放进事件内容里。
+实际业务并不推荐配置该字段，可直接将业务时间放在消息体中供消费者使用。但如果真需要该字段的话，可以考虑在表中增加一列 UTC 毫秒值。
 
 ## 第四步：数据验证
 
@@ -288,7 +338,9 @@ id:01a1008a-546f-7a64-9047-b55a1328ef06,eventType:paid	9191642889	{"orderId":919
 
 ### 4.2 更新与删除：不产生事件
 
-outbox 表的约定用法是只插入，但业务侧往往有后台任务要标记发送状态、清理历史行。实测对 outbox 行执行 UPDATE（标记已发送）与 DELETE（清理），**topic 均无新消息，任务保持 RUNNING**：EventRouter 只路由插入事件，状态更新与清理动作不会变成重复事件，也不影响链路。业务可以放心地在表上维护发送状态。
+outbox 表的约定用法是只插入，但业务侧往往有后台任务要标记发送状态、清理历史行。实测对 outbox 行执行 UPDATE（标记已发送）与 DELETE（清理），**topic 均无新消息，任务保持 RUNNING**。
+
+EventRouter 只路由插入事件，状态更新与清理动作不会变成重复事件，也不影响链路。业务可以放心地在表上维护发送状态。
 
 ### 4.3 新聚合类型：自动路由新 topic
 
@@ -317,6 +369,12 @@ payments
 ```
 id:01a10090-2bef-7d43-b64d-532bf1b81723,eventType:PaymentSucceeded	pay-889900	{"channel":"wallet","paymentId":"pay-889900"}
 ```
+
+:::danger
+
+产线不建议开启自动创建 topic 功能，可考虑先提前创建好 topic 供 outbox 使用。
+
+:::
 
 **新增一种聚合类型不需要改任何配置**，插入即路由。要注意聚合类型的值会直接成为 topic 名，业务上应约定一个稳定的受控枚举（全小写、复数名词），避免拼出 `OrderPaid_v2` 这类随意值，topic 会越建越多。
 
