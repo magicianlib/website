@@ -13,6 +13,7 @@ let mut t = T{ property: "hello world".to_owned() };
 // 才能访问属性的可变借用
 let property: &mut String = &mut t.property;
 ```
+
 :::
 
 标准库（rustc 1.92.0）定义如下：
@@ -78,6 +79,7 @@ Option\<T> 没有直接实现 AsMut，但 Option 有一个内置的 `as_mut()` �
 下图是标准库（rustc 1.92.0）中 AsMut 的所有实现：
 
 ![AsMutImpls.png](https://@media/rust-media/std/AsMut/AsMutImpls.png)
+
 </details>
 
 现在如果想获取属性的可变借用，只需要使用 `as_mut()` 方法即可：
