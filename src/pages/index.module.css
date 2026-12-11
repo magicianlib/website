@@ -1,23 +1,431 @@
 /**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
+ * 首页样式：参照 journal 站首页的等价实现（原为 Tailwind + Fumadocs 变量）。
+ * 明暗主题全部走 Infima 变量自动切换；终端卡片固定深色，明暗主题下都保持终端本色。
  */
 
-.heroBanner {
-  padding: 4rem 0;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
+/* 首页容器：内容区宽度与两侧留白 */
+.page {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+
+  /* 首页局部主题变量：由正文色与背景混合出边框、弱化文字等灰阶 */
+  --home-border: color-mix(in srgb, var(--ifm-heading-color) 15%, transparent);
+  --home-muted: color-mix(in srgb, var(--ifm-heading-color) 62%, transparent);
+  --home-lead: color-mix(in srgb, var(--ifm-heading-color) 80%, transparent);
+  --home-accent: color-mix(in srgb, var(--ifm-heading-color) 7%, transparent);
 }
 
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    padding: 2rem;
+/* ============================================================
+ * 首屏：左侧文案与入口，右侧终端示例；窄屏单栏堆叠
+ * ============================================================ */
+.hero {
+  display: grid;
+  gap: 3rem;
+  align-items: center;
+  padding-top: 7rem;
+  padding-bottom: 4rem;
+}
+
+@media (min-width: 768px) {
+  .hero {
+    grid-template-columns: 1.05fr 1fr;
+    padding-top: 5rem;
   }
 }
 
-.buttons {
+.heroTitle {
+  margin: 0;
+  font-size: 2.25rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ifm-heading-color);
+}
+
+@media (min-width: 768px) {
+  .heroTitle {
+    font-size: 3rem;
+  }
+}
+
+.heroLead {
+  margin: 1.25rem 0 0;
+  max-width: 28rem;
+  font-size: 1.125rem;
+  line-height: 1.7;
+  color: var(--home-lead);
+}
+
+.actions {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* 主按钮：整站主色，明暗主题下文字色分开适配 */
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--ifm-color-primary);
+  color: #fff;
+  padding: 0.625rem 1.25rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+}
+
+.primaryButton:hover {
+  color: #fff;
+  text-decoration: none;
+  opacity: 0.9;
+}
+
+[data-theme='dark'] .primaryButton {
+  color: #06281f;
+}
+
+[data-theme='dark'] .primaryButton:hover {
+  color: #06281f;
+}
+
+.secondaryButton {
+  border-radius: 0.5rem;
+  border: 1px solid var(--home-border);
+  padding: 0.625rem 1.25rem;
+  font-weight: 500;
+  color: var(--ifm-heading-color);
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.secondaryButton:hover {
+  color: var(--ifm-heading-color);
+  text-decoration: none;
+  background: var(--home-accent);
+}
+
+.heroStat {
+  margin: 1.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--home-muted);
+}
+
+/* ============================================================
+ * 终端卡片：取自笔记的真实命令，固定深色与主题无关
+ * ============================================================ */
+.terminal {
+  margin: 0;
+  border-radius: 0.75rem;
+  border: 1px solid var(--home-border);
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+}
+
+.terminalBar {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: #18181b;
+  border-bottom: 1px solid #27272a;
+}
+
+.terminalDot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: #3f3f46;
+}
+
+.terminalTitle {
+  margin-left: 0.5rem;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+  color: #71717a;
+}
+
+.terminalBody {
+  background: #09090b;
+  padding: 1.25rem;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8125rem;
+  line-height: 1.75rem;
+  color: #d4d4d8;
+  overflow-x: auto;
+}
+
+.terminalBody p {
+  margin: 0;
+}
+
+/* 续行缩进 */
+.indent {
+  padding-left: 1.25rem;
+}
+
+/* 命令提示符、输入参数、输出流参数、注释的颜色 */
+.prompt {
+  color: #34d399;
+}
+
+.input {
+  color: #7dd3fc;
+}
+
+.output {
+  color: #fcd34d;
+}
+
+.comment {
+  color: #52525b;
+  margin-top: 0.25rem;
+}
+
+/* 光标闪烁；偏好减弱动效时静止 */
+.cursor {
+  display: inline-block;
+  width: 0.5rem;
+  height: 1rem;
+  margin-top: 0.25rem;
+  background: #a1a1aa;
+  animation: terminal-cursor-blink 1.1s step-end infinite;
+}
+
+@keyframes terminal-cursor-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}
+
+/* ============================================================
+ * 板块入口：大卡（FFmpeg / 操作系统）与小卡（其余板块）
+ * ============================================================ */
+.sections {
+  padding-bottom: 6rem;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--ifm-heading-color);
+}
+
+.moreHeading {
+  margin-top: 3.5rem;
+  color: var(--home-muted);
+}
+
+.cardGrid {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .cardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  border-radius: 1rem;
+  border: 1px solid var(--home-border);
+  background: var(--ifm-background-surface-color);
+  padding: 2rem;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--ifm-heading-color);
+}
+
+.cardDesc {
+  margin: 0.375rem 0 0;
+  max-width: 32rem;
+  font-size: 0.875rem;
+  color: var(--home-muted);
+}
+
+/* "进入"入口：负外边距补偿内边距，让点击热区更宽松 */
+.cardEntry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  margin: -0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ifm-color-primary);
+  text-decoration: none;
+}
+
+.cardEntry:hover {
+  color: var(--ifm-color-primary);
+  text-decoration: none;
+}
+
+.cardEntry svg {
+  transition: transform 0.15s ease;
+}
+
+.cardEntry:hover svg {
+  transform: translateX(2px);
+}
+
+.pillRow {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* 分类入口胶囊：悬停时整体转为强调色 */
+.pill {
+  border-radius: 999px;
+  border: 1px solid var(--home-border);
+  padding: 0.375rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--home-muted);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.pill:hover {
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary);
+  text-decoration: none;
+}
+
+.miniGrid {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .miniGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .miniGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 其余板块小卡：保留虚线描边的轻量感，整卡可点 */
+.miniCard {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px dashed var(--home-border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.miniCard:hover {
+  border-color: var(--ifm-color-primary);
+  text-decoration: none;
+}
+
+.miniName {
+  margin: 0;
+  font-weight: 500;
+  color: var(--ifm-heading-color);
+}
+
+.miniSub {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--home-muted);
+}
+
+/* ============================================================
+ * 图标尺寸与着色（线性图标，描边跟随 currentColor）
+ * ============================================================ */
+.iconInline {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.iconPrimary {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  color: var(--ifm-color-primary);
+}
+
+.iconMuted {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  color: var(--home-muted);
+}
+
+/* ============================================================
+ * 页内页脚：站点标识与构建框架
+ * ============================================================ */
+.pageFooter {
+  padding-bottom: 2.5rem;
+}
+
+.pageFooterInner {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  column-gap: 0.375rem;
+  margin: 0;
+  border-top: 1px solid var(--home-border);
+  padding-top: 1.5rem;
+  font-size: 0.875rem;
+  color: var(--home-muted);
+}
+
+.pageFooterLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 0.15s ease;
+}
+
+.pageFooterLink:hover {
+  color: var(--ifm-color-primary);
 }

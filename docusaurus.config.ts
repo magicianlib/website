@@ -17,7 +17,7 @@ const rehypePlugins: any[] = [
 ];
 
 const config: Config = {
-    title: '笔记本',
+    title: 'Journal',
     // tagline: 'This\'s a Knowledge Base',
     favicon: 'img/favicon.png',
 
@@ -377,12 +377,8 @@ const config: Config = {
             ],
         },
         navbar: {
-            // title: 'NoteBook',
+            title: 'Journal',
             hideOnScroll: false, // 滚动时隐藏 Top 导航
-            logo: {
-                alt: 'Logo',
-                src: 'img/favicon.png',
-            },
             items: [
                 {
                     type: 'docSidebar',
@@ -392,7 +388,7 @@ const config: Config = {
                     label: 'FFmpeg 命令行',
                 }, {
                     type: 'dropdown',
-                    label: '🖥️操作系统',
+                    label: '操作系统',
                     position: 'left',
                     items: [
                         {
@@ -414,7 +410,7 @@ const config: Config = {
                     ],
                 }, {
                     type: 'dropdown',
-                    label: '☕ Java 生态',
+                    label: 'Java 生态',
                     position: 'left',
                     items: [
                         {
@@ -438,50 +434,50 @@ const config: Config = {
                     type: 'docSidebar',
                     sidebarId: 'database',
                     docsPluginId: 'database',
-                    label: '📀数据库',
+                    label: '数据库',
                 }, {
                     type: 'dropdown',
-                    label: '🔤 编程语言',
+                    label: '编程语言',
                     position: 'left',
                     items: [
                         {
                             type: 'docSidebar',
                             sidebarId: 'python',
                             docsPluginId: 'python',
-                            label: '🐍 Python',
+                            label: 'Python',
                         }, {
                             type: 'docSidebar',
                             sidebarId: 'rust',
                             docsPluginId: 'rust',
-                            label: '🦀 Rust',
+                            label: 'Rust',
                         },
                     ],
                 }, {
                     type: 'dropdown',
-                    label: '🛠 工具',
+                    label: '工具',
                     position: 'left',
                     items: [
                         {
                             type: 'docSidebar',
                             sidebarId: 'git',
                             docsPluginId: 'git',
-                            label: '💫 Git',
+                            label: 'Git',
                         }, {
                             type: 'docSidebar',
                             sidebarId: 'protocol',
                             docsPluginId: 'protocol',
-                            label: '🌍 Protocol',
+                            label: 'Protocol',
                         }, {
                             type: 'docSidebar',
                             sidebarId: 'excel',
                             docsPluginId: 'excel',
-                            label: '📊 Excel',
+                            label: 'Excel',
                         },
                     ],
                 },
                 {
                     to: '/blog',
-                    label: '📝博客',
+                    label: '博客',
                     position: 'left'
                 },
 
