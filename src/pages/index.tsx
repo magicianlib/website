@@ -86,7 +86,7 @@ type MiniSection = {
 /** 其余板块入口：整卡直达各板块首篇笔记 */
 const MINI_SECTIONS: MiniSection[] = [
   {
-    name: 'Java 生态',
+    name: 'Java',
     sub: 'Java · Spring · Kafka',
     href: '/java/命令行临时切换 JDK 版本/',
     icon: (
@@ -234,7 +234,7 @@ export default function Home(): ReactNode {
                 <div>
                   <h3 className={styles.cardTitle}>
                     <TerminalIcon className={styles.iconPrimary} />
-                    FFmpeg 命令行
+                    FFmpeg
                   </h3>
                   <p className={styles.cardDesc}>
                     流媒体领域瑞士军刀的实战笔记：容器、编解码器与常用命令的原理和用法。

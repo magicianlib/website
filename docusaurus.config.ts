@@ -402,7 +402,7 @@ const config: Config = {
                     sidebarId: 'ffmpeg',
                     docsPluginId: 'ffmpeg',
                     position: 'left',
-                    label: 'FFmpeg 命令行',
+                    label: 'FFmpeg',
                 }, {
                     type: 'dropdown',
                     label: '操作系统',
@@ -427,14 +427,14 @@ const config: Config = {
                     ],
                 }, {
                     type: 'dropdown',
-                    label: 'Java 生态',
+                    label: 'Java',
                     position: 'left',
                     items: [
                         {
                             type: 'docSidebar',
                             sidebarId: 'java',
                             docsPluginId: 'java',
-                            label: 'Java 笔记',
+                            label: 'Java 核心',
                         }, {
                             type: 'docSidebar',
                             sidebarId: 'spring',
