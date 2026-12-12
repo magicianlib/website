@@ -1,41 +1,19 @@
-# Website
+# Journal
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+个人技术知识站 [ituknown.org](https://ituknown.org) 的源码，收录个人技术笔记与博客文章，涵盖 FFmpeg、操作系统、Java 生态、数据库、编程语言与常用工具等板块。
 
-## Installation
+## 技术栈
 
-```bash
-pnpm install
-```
+- [Docusaurus](https://docusaurus.io/) v3（preset-classic）+ MDX
+- KaTeX 数学公式、Mermaid 图表、本地静态搜索（docusaurus-plugin-search-local）
+- 构建产物为纯静态文件，可托管在任意静态服务
 
-## Local Development
-
-```bash
-pnpm start
-```
-
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
-
-## Build
+## 常用命令
 
 ```bash
-pnpm build
+pnpm install   # 安装依赖
+pnpm start     # 本地开发, 改动热更新
+pnpm build     # 产出静态站点到 build/
+pnpm serve     # 本地预览 build 产物
+pnpm clear     # 清理 Docusaurus 缓存 (构建异常时先跑这个)
 ```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-## Deployment
-
-Using SSH:
-
-```bash
-USE_SSH=true pnpm deploy
-```
-
-Not using SSH:
-
-```bash
-GIT_USER=<Your GitHub username> pnpm deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.

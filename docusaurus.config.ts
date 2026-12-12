@@ -21,16 +21,6 @@ const config: Config = {
     // tagline: 'This\'s a Knowledge Base',
     favicon: 'img/favicon.png',
 
-    headTags: [
-        {
-            tagName: 'meta',
-            attributes: {
-                name: 'algolia-site-verification',
-                content: '2DEE65D225182147',
-            },
-        },
-    ],
-
     // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
     future: {
         v4: true, // Improve compatibility with the upcoming Docusaurus v4
@@ -41,7 +31,7 @@ const config: Config = {
     // Set the /<baseUrl>/ pathname under which your site is served
     // For GitHub pages deployment, it is often '/<projectName>/'
     baseUrl: '/',
-    trailingSlash: true, // 这里要配置尾斜杠, 否则 algolia 爬虫会失败
+    trailingSlash: true, // 保持 URL 尾斜杠形态, 避免已收录链接分裂
 
     // GitHub pages deployment config.
     // If you aren't using GitHub pages, you don't need these.
@@ -124,6 +114,39 @@ const config: Config = {
 
     // 自定义文档插件实例
     plugins: [
+        [
+            // 本地静态搜索: 构建期生成全文索引随站点分发, 无外部依赖
+            'docusaurus-plugin-search-local',
+            {
+                // 本站十四个文档板块的路由前缀, 搜索索引据此区分文档页
+                docsRouteBasePath: [
+                    'ffmpeg',
+                    'system/linux',
+                    'system/windows',
+                    'system/macos',
+                    'java',
+                    'java/spring',
+                    'java/kafka',
+                    'database',
+                    'python',
+                    'rust',
+                    'tools/git',
+                    'tools/protocol',
+                    'tools/excel',
+                ],
+                hashed: true,   // 索引文件名带内容指纹, 内容更新自动失效旧索引
+                translations: { // 搜索界面中文化
+                    search_placeholder: '搜索文档',
+                    see_all_results: '查看全部结果',
+                    no_results: '没有找到结果。',
+                    search_results_for: '“{{ keyword }}”的搜索结果',
+                    search_the_documentation: '搜索文档',
+                    count_documents_found_plural: '找到 {{ count }} 篇文档',
+                    count_documents_found: '找到 {{ count }} 篇文档',
+                    no_documents_were_found: '未找到任何文档',
+                },
+            },
+        ],
         [
             // FFmpeg 文档实例
             '@docusaurus/plugin-content-docs',
@@ -349,12 +372,6 @@ const config: Config = {
             sidebar: {
                 groupByYear: true, // 根据年分组
             },
-        },
-        algolia: {
-            appId: 'S2Q2TJV9SH',
-            apiKey: 'fc9d428f8815ca5b5b860b70f05d31de',
-            indexName: 'ituknown', // algolia 爬虫名称
-            contextualSearch: false, // 这里不能改
         },
         prism: {
             theme: prismThemes.github,
