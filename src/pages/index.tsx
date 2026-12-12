@@ -1,9 +1,14 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
 
 import styles from './index.module.css';
+
+/** 服务端渲染时用普通副作用钩子, 避免布局钩子的告警 */
+const useClientLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /** 线性图标容器：描边跟随文字颜色，尺寸与着色由外部样式控制 */
 function SvgIcon({
@@ -156,38 +161,126 @@ const MINI_SECTIONS: MiniSection[] = [
   },
 ];
 
-/** 终端卡片：笔记里真实的一条命令，为音频配封面 */
+/** 终端卡片里逐字敲出的命令内容：一段按着色分词的命令文本 */
+const TERMINAL_LINES: {
+  indent?: boolean;
+  tokens: { text: string; cls?: 'prompt' | 'input' | 'output' | 'comment' }[];
+}[] = [
+  {
+    tokens: [
+      { text: '$', cls: 'prompt' },
+      { text: ' ffmpeg ' },
+      { text: '-i', cls: 'input' },
+      { text: ' input.mp4 ' },
+      { text: '-i', cls: 'input' },
+      { text: ' cover.jpg \\' },
+    ],
+  },
+  {
+    indent: true,
+    tokens: [
+      { text: '-map', cls: 'output' },
+      { text: ' 0:v ' },
+      { text: '-map', cls: 'output' },
+      { text: ' 0:a ' },
+      { text: '-map', cls: 'output' },
+      { text: ' 1:v \\' },
+    ],
+  },
+  {
+    indent: true,
+    tokens: [
+      { text: '-c:v:1', cls: 'output' },
+      { text: ' mjpeg ' },
+      { text: '-disposition:v:1', cls: 'output' },
+      { text: ' attached_pic \\' },
+    ],
+  },
+  { indent: true, tokens: [{ text: 'output.mp4' }] },
+  {
+    tokens: [{ text: '# 音视频流直接拷贝，只有封面重新编码', cls: 'comment' }],
+  },
+];
+
+/** 终端卡片：命令逐字敲出后光标停在末行闪烁，关闭动效时直接展示全文 */
 function TerminalCard() {
+  const totalChars = TERMINAL_LINES.reduce(
+    (sum, line) => sum + line.tokens.reduce((n, t) => n + t.text.length, 0),
+    0,
+  );
+  // 初值给全文：服务端渲染与无脚本环境看到完整命令, 挂载后再从零敲出
+  const [typed, setTyped] = useState(totalChars);
+  const [typing, setTyping] = useState(false);
+
+  useClientLayoutEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    setTyped(0);
+    setTyping(true);
+    let count = 0;
+    const timer = window.setInterval(() => {
+      count += 1;
+      setTyped(count);
+      if (count >= totalChars) {
+        window.clearInterval(timer);
+        setTyping(false);
+      }
+    }, 24);
+    return () => window.clearInterval(timer);
+  }, [totalChars]);
+
+  // 按已敲出的字符数切片各行，光标停在当前正在敲的那一行
+  let remaining = typed;
+  let cursorLine = -1;
+  const lines = TERMINAL_LINES.map((line, idx) => {
+    const parts = [];
+    for (const token of line.tokens) {
+      if (remaining <= 0) {
+        break;
+      }
+      const take = Math.min(remaining, token.text.length);
+      parts.push(
+        take === token.text.length
+          ? token
+          : { ...token, text: token.text.slice(0, take) },
+      );
+      remaining -= take;
+    }
+    if (parts.length > 0) {
+      cursorLine = idx;
+    }
+    return parts;
+  });
+
   return (
     <figure className={styles.terminal}>
       <figcaption className={styles.terminalBar}>
         <span className={styles.terminalDot} />
         <span className={styles.terminalDot} />
         <span className={styles.terminalDot} />
-        <span className={styles.terminalTitle}>终端</span>
+        <span className={styles.terminalTitle}>~/journal · zsh</span>
       </figcaption>
       <div className={styles.terminalBody}>
-        <p>
-          <span className={styles.prompt}>$</span> ffmpeg{' '}
-          <span className={styles.input}>-i</span> input.mp4{' '}
-          <span className={styles.input}>-i</span> cover.jpg \
-        </p>
-        <p className={styles.indent}>
-          <span className={styles.output}>-map</span> 0:v{' '}
-          <span className={styles.output}>-map</span> 0:a{' '}
-          <span className={styles.output}>-map</span> 1:v \
-        </p>
-        <p className={styles.indent}>
-          <span className={styles.output}>-c:v:1</span> mjpeg{' '}
-          <span className={styles.output}>-disposition:v:1</span> attached_pic \
-        </p>
-        <p className={styles.indent}>output.mp4</p>
-        <p className={styles.comment}>
-          # 音视频流直接拷贝，只有封面重新编码
-        </p>
-        <p>
-          <span className={styles.cursor} />
-        </p>
+        {lines.map((parts, idx) => (
+          <p key={idx} className={TERMINAL_LINES[idx].indent ? styles.indent : undefined}>
+            {parts.map((token, i) => (
+              <span
+                key={i}
+                className={token.cls ? styles[token.cls] : undefined}>
+                {token.text}
+              </span>
+            ))}
+            {typing && idx === cursorLine && (
+              <span className={styles.cursorSolid} />
+            )}
+          </p>
+        ))}
+        {!typing && (
+          <p>
+            <span className={styles.cursor} />
+          </p>
+        )}
       </div>
     </figure>
   );
@@ -202,7 +295,7 @@ export default function Home(): ReactNode {
       <main className={styles.page}>
         {/* 首屏：左侧文案与入口，右侧取自笔记的终端示例 */}
         <section className={styles.hero}>
-          <div>
+          <div className={styles.heroCopy}>
             <h1 className={styles.heroTitle}>把踩过的坑，记成查得到的笔记</h1>
             <p className={styles.heroLead}>
               {siteConfig.title}，一本个人技术手记。FFmpeg
@@ -219,7 +312,7 @@ export default function Home(): ReactNode {
                 看看都有什么
               </a>
             </div>
-            <p className={styles.heroStat}>180 篇笔记、16 篇博客，六大板块</p>
+            <p className={styles.heroStat}>180 篇笔记 · 16 篇博客 · 六大板块</p>
           </div>
 
           <TerminalCard />
