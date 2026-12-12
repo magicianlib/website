@@ -33,7 +33,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24.11.1" # 或者指定具其他版本
+          node-version: "26.15.0" # 或者指定具其他版本
 
       # 4. 安装依赖
       - name: Install Dependencies
